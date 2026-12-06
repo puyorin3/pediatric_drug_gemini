@@ -1,0 +1,1951 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="小児薬用量ナビ">
+  <title>小児薬用量計算ナビ（添付文書準拠）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          },
+          colors: {
+            tealmed: {
+              50: '#f0fdfa',
+              100: '#ccfbf1',
+              600: '#0d9488',
+              700: '#0f766e',
+              800: '#115e59',
+              900: '#134e4a',
+            },
+            navymed: {
+              800: '#1e293b',
+              900: '#0f172a',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* iPhone Safe Area & Smooth Scrolling */
+    html {
+      scroll-behavior: smooth;
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+    }
+    body {
+      padding-bottom: env(safe-area-inset-bottom, 20px);
+      background-color: #f8fafc;
+      color: #0f172a;
+      overflow-x: hidden;
+    }
+    /* Hide scrollbar for category tabs */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* Highlight animation when jumping to alternative drug */
+    @keyframes pulseHighlight {
+      0% { box-shadow: 0 0 0 0 rgba(13, 148, 136, 0.7); border-color: #0d9488; }
+      50% { box-shadow: 0 0 0 8px rgba(13, 148, 136, 0); border-color: #0d9488; }
+      100% { box-shadow: 0 0 0 0 rgba(13, 148, 136, 0); }
+    }
+    .jump-highlight {
+      animation: pulseHighlight 1.6s ease-out 2;
+      border-color: #0d9488 !important;
+      background-color: #f0fdfa !important;
+    }
+    /* Prevent iOS zoom on input focus */
+    input, select {
+      font-size: 16px !important;
+    }
+    .num-display {
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Disclaimer Banner -->
+  <div class="bg-navymed-900 text-slate-200 text-[11px] leading-snug px-3 py-1.5 text-center border-b border-slate-700">
+    本アプリは添付文書に基づく計算補助ツールです。実際の処方・調剤時は必ず最新の電子添文および患者状態をご確認ください。
+  </div>
+
+  <!-- Sticky Patient Input & Search Header -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 shadow-sm">
+    <div class="max-w-3xl mx-auto px-3 pt-2.5 pb-2">
+      <!-- App Title Row -->
+      <div class="flex items-center justify-between mb-2">
+        <div class="flex items-center gap-2">
+          <div class="w-7 h-7 rounded-lg bg-tealmed-700 text-white flex items-center justify-center font-bold text-sm shadow-sm">
+            Rx
+          </div>
+          <div>
+            <h1 class="text-sm sm:text-base font-extrabold text-navymed-900 leading-tight">小児薬用量計算ナビ</h1>
+            <p class="text-[10px] text-slate-500 font-medium leading-none">添付文書準拠・全45薬剤グループ</p>
+          </div>
+        </div>
+        <div id="patient-summary-badge" class="text-xs font-bold bg-tealmed-50 text-tealmed-800 border border-tealmed-200 px-2.5 py-1 rounded-full num-display">
+          3歳0ヶ月 / 14.0kg
+        </div>
+      </div>
+
+      <!-- Patient Age & Weight Input Grid -->
+      <div class="grid grid-cols-12 gap-2 mb-2">
+        <!-- Age Input (Years & Months) -->
+        <div class="col-span-6 bg-slate-50 border border-slate-200 rounded-xl p-1.5">
+          <div class="text-[10px] font-bold text-slate-500 mb-1 px-1 flex justify-between">
+            <span>年齢</span>
+            <span id="age-months-label" class="text-tealmed-700">36ヶ月</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <div class="flex-1 flex items-center bg-white border border-slate-300 rounded-lg px-1.5 py-1">
+              <input id="input-years" type="number" inputmode="numeric" min="0" max="18" value="3"
+                class="w-full text-center font-bold text-navymed-900 outline-none bg-transparent num-display" aria-label="歳">
+              <span class="text-xs font-bold text-slate-500 ml-0.5 shrink-0">歳</span>
+            </div>
+            <div class="flex-1 flex items-center bg-white border border-slate-300 rounded-lg px-1.5 py-1">
+              <input id="input-months" type="number" inputmode="numeric" min="0" max="11" value="0"
+                class="w-full text-center font-bold text-navymed-900 outline-none bg-transparent num-display" aria-label="ヶ月">
+              <span class="text-xs font-bold text-slate-500 ml-0.5 shrink-0">ヶ月</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Weight Input -->
+        <div class="col-span-6 bg-slate-50 border border-slate-200 rounded-xl p-1.5">
+          <div class="text-[10px] font-bold text-slate-500 mb-1 px-1 flex justify-between">
+            <span>体重</span>
+            <button type="button" id="btn-std-weight" class="text-tealmed-700 underline decoration-tealmed-400 active:opacity-60">標準体重目安</button>
+          </div>
+          <div class="flex items-center bg-white border border-slate-300 rounded-lg px-2 py-1">
+            <input id="input-weight" type="number" inputmode="decimal" step="0.1" min="1" max="120" value="14.0"
+              class="w-full text-center font-bold text-navymed-900 outline-none bg-transparent num-display" aria-label="体重(kg)">
+            <span class="text-xs font-bold text-slate-500 ml-1 shrink-0">kg</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Weight Adjuster Buttons -->
+      <div class="grid grid-cols-4 gap-1.5 mb-2">
+        <button type="button" onclick="adjustWeight(-1)" class="py-1.5 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-navymed-800 font-bold text-xs rounded-lg border border-slate-200 transition num-display">-1.0 kg</button>
+        <button type="button" onclick="adjustWeight(-0.5)" class="py-1.5 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-navymed-800 font-bold text-xs rounded-lg border border-slate-200 transition num-display">-0.5 kg</button>
+        <button type="button" onclick="adjustWeight(0.5)" class="py-1.5 bg-tealmed-50 hover:bg-tealmed-100 active:bg-tealmed-200 text-tealmed-800 font-bold text-xs rounded-lg border border-tealmed-200 transition num-display">+0.5 kg</button>
+        <button type="button" onclick="adjustWeight(1)" class="py-1.5 bg-tealmed-50 hover:bg-tealmed-100 active:bg-tealmed-200 text-tealmed-800 font-bold text-xs rounded-lg border border-tealmed-200 transition num-display">+1.0 kg</button>
+      </div>
+
+      <!-- Search Bar -->
+      <div class="relative mb-2">
+        <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+        </svg>
+        <input id="search-input" type="search" placeholder="薬剤名・一般名・旧称（例: アストミン, ホフバン, ワイドシリン）"
+          class="w-full pl-9 pr-9 py-2 bg-slate-100 border border-slate-200 rounded-xl text-sm text-navymed-900 placeholder-slate-400 focus:bg-white focus:border-tealmed-600 focus:ring-2 focus:ring-tealmed-100 outline-none transition">
+        <button id="clear-search" type="button" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-slate-300 text-white text-xs font-bold flex items-center justify-center">✕</button>
+      </div>
+
+      <!-- Category Filter Tabs -->
+      <div id="category-tabs" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Drug Cards Container -->
+  <main class="flex-1 max-w-3xl w-full mx-auto px-3 py-3">
+    <div class="flex items-center justify-between mb-2 px-0.5">
+      <p id="result-count" class="text-xs font-bold text-slate-500">45薬剤グループ表示中</p>
+      <p class="text-[11px] text-slate-400">散剤:0.01g / 液剤:0.1mL単位</p>
+    </div>
+
+    <div id="drug-list" class="space-y-3">
+      <!-- Populated by JS -->
+    </div>
+
+    <!-- Empty State -->
+    <div id="empty-state" class="hidden text-center py-12 px-4 bg-white rounded-2xl border border-slate-200">
+      <p class="text-base font-bold text-slate-700 mb-1">該当する薬剤が見つかりませんでした</p>
+      <p class="text-xs text-slate-500 mb-4">ひらがな・カタカナ・一般名など別のキーワードでお試しください。</p>
+      <button type="button" onclick="resetFilters()" class="px-4 py-2 bg-tealmed-700 text-white text-xs font-bold rounded-xl">検索条件をリセット</button>
+    </div>
+  </main>
+
+  <!-- Footer Disclaimer -->
+  <footer class="max-w-3xl w-full mx-auto px-4 py-6 text-center text-[11px] text-slate-500 border-t border-slate-200 mt-4">
+    <p class="font-bold text-slate-600 mb-1">【免責事項】</p>
+    <p>本アプリは日本の医療用医薬品添付文書に基づく計算補助ツールです。実際の処方・調剤時は必ず最新の電子添文、腎機能・肝機能、アレルギー歴、併用薬および患者状態をご確認ください。</p>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. UTILITY & FORMATTING HELPERS
+    // =========================================================================
+
+    // Normalize Japanese text for flexible search (Katakana -> Hiragana, lowerCase, fullwidth -> halfwidth)
+    function normalizeText(str) {
+      if (!str) return '';
+      return str
+        .toLowerCase()
+        .replace(/[ァ-ン]/g, s => String.fromCharCode(s.charCodeAt(0) - 0x60))
+        .replace(/[Ａ-Ｚａ-ｚ０-９]/g, s => String.fromCharCode(s.charCodeAt(0) - 0xFEE0))
+        .replace(/\s+/g, '');
+    }
+
+    // Rounding helpers per specification
+    const fmtG = v => (Math.round(v * 100) / 100).toFixed(2);       // 散剤・細粒・顆粒・DS: 0.01g単位
+    const fmtML = v => (Math.round(v * 10) / 10).toFixed(1);        // シロップ・液・エリキシル: 0.1mL単位
+    const fmtMg = v => {
+      if (v >= 100) return Math.round(v).toString();
+      if (v >= 10) return (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, '');
+      return (Math.round(v * 100) / 100).toFixed(2).replace(/\.?0+$/, '');
+    };
+    const fmtTab = v => (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, '');
+    const fmtHalfTab = v => (Math.round(v * 2) / 2).toFixed(1).replace(/\.0$/, ''); // 0.5錠単位
+    const fmtCap = v => Math.max(1, Math.round(v)).toString();                      // カプセルは分割不可のため1カプセル単位目安
+
+    // Format single value or range [min, max]
+    function formatVal(val, fn, unit) {
+      if (Array.isArray(val)) {
+        const a = fn(val[0]);
+        const b = fn(val[1]);
+        return a === b ? `${a}${unit}` : `${a}〜${b}${unit}`;
+      }
+      return `${fn(val)}${unit}`;
+    }
+
+    // Standard pediatric weight estimation (Japanese growth curve rough median)
+    function estimateWeight(years, months) {
+      const totalM = years * 12 + months;
+      if (totalM <= 0) return 3.0;
+      if (totalM <= 3) return 3.0 + totalM * 1.1;
+      if (totalM <= 12) return 6.3 + (totalM - 3) * 0.35;
+      if (years < 6) return +(9.5 + (totalM - 12) * 0.17).toFixed(1);
+      if (years < 12) return +(18.5 + (years - 6) * 3.2).toFixed(1);
+      return +(38.0 + (years - 12) * 4.5).toFixed(1);
+    }
+
+    // =========================================================================
+    // 2. CATEGORIES & GLOBAL STATE
+    // =========================================================================
+    const CATEGORIES = [
+      'すべて',
+      '抗菌薬',
+      '抗アレルギー・抗ヒスタミン',
+      '鎮咳・去痰',
+      '解熱鎮痛・抗プラスミン',
+      '気管支拡張',
+      '抗ウイルス',
+      '整腸・消化器',
+      'ステロイド・点鼻'
+    ];
+
+    const state = {
+      years: 3,
+      months: 0,
+      weight: 14.0,
+      search: '',
+      category: 'すべて',
+      divisions: {},    // { drugId: number }
+      indications: {}   // { drugId: string }
+    };
+
+    // =========================================================================
+    // 3. DRUG DATABASE (ALL 45 REQUIRED GROUPS, PACKAGE INSERT COMPLIANT)
+    // =========================================================================
+    // Each drug group has:
+    // - id, name (先発品名), generic (一般名), aliases (検索別名), category, badge (薬効分類),
+    //   altGroup (同効他剤グループキー),
+    //   divOptions: [2, 3], defaultDiv: 3,
+    //   indications: [{ id, label }],
+    //   note: string (optional clinical note),
+    //   warningBadge: string (optional permanent red warning e.g., 牛乳アレルギー禁忌),
+    //   evaluate(ageY, totalM, wt, div, ind): returns {
+    //     eligible: boolean,
+    //     reason: string (if !eligible or partial warning),
+    //     adultCapped: boolean,
+    //     noteOverride: string,
+    //     items: [{
+    //       formName, formType, eligible (optional per-form), reason (optional),
+    //       singleForm, dailyForm, singlePotency, dailyPotency, formula, adultCapped
+    //     }]
+    //   }
+
+    // Helper for simple mg/kg or fixed daily potency -> multiple formulations
+    function buildFormItem({ formName, type, conc, unit, singleMg, dailyMg, potUnit = 'mg', formula, adultCapped = false, eligible = true, reason = '', note = '', customSingle = null, customDaily = null }) {
+      const fn = type === 'powder' ? fmtG
+        : type === 'syrup' ? fmtML
+        : type === 'halftab' ? fmtHalfTab
+        : type === 'cap' ? fmtCap
+        : fmtTab;
+      const u = unit || (type === 'powder' ? 'g' : type === 'syrup' ? 'mL' : type === 'cap' ? 'カプセル' : '錠');
+      const calc = (mg) => Array.isArray(mg) ? [mg[0] / conc, mg[1] / conc] : mg / conc;
+      const singleForm = customSingle !== null ? customSingle : formatVal(calc(singleMg), fn, u);
+      const dailyForm = customDaily !== null ? customDaily : formatVal(calc(dailyMg), fn, u);
+      return {
+        formName,
+        eligible,
+        reason,
+        note,
+        singleForm,
+        dailyForm,
+        singlePotency: formatVal(singleMg, fmtMg, potUnit),
+        dailyPotency: formatVal(dailyMg, fmtMg, potUnit),
+        formula,
+        adultCapped
+      };
+    }
+
+    const DRUGS = [
+      // ==================== 鎮咳剤・鎮咳去痰薬・去痰薬 ====================
+      {
+        id: 'asverin',
+        name: 'アスベリン',
+        generic: 'チペピジンヒベンズ酸塩',
+        aliases: 'あすべりん ちぺぴじん 散 DS シロップ',
+        category: '鎮咳・去痰',
+        badge: '鎮咳・去痰薬',
+        altGroup: 'antitussive',
+        divOptions: [3, 2],
+        defaultDiv: 3,
+        evaluate(ageY, totalM, wt, div) {
+          let dailyRange, basis, capped = false;
+          if (ageY < 1) { dailyRange = [5, 20]; basis = '1歳未満: 5〜20mg/日'; }
+          else if (ageY < 3) { dailyRange = [10, 25]; basis = '1〜3歳未満: 10〜25mg/日'; }
+          else if (ageY < 6) { dailyRange = [15, 40]; basis = '3〜6歳未満: 15〜40mg/日'; }
+          else if (ageY < 15) { dailyRange = [30, 60]; basis = '6歳以上: 成人量(60〜120mg/日)に準拠(通常上限60mg/日)'; }
+          else { dailyRange = [60, 120]; basis = '成人量: 60〜120mg/日(上限120mg)'; capped = true; }
+          const single = [dailyRange[0] / div, dailyRange[1] / div];
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'アスベリン散10% (100mg/g)', type: 'powder', conc: 100, singleMg: single, dailyMg: dailyRange, formula: `${basis} ÷ ${div}回 (100mg/g)`, adultCapped: capped }),
+              buildFormItem({ formName: 'アスベリンDS2% (20mg/g)', type: 'powder', conc: 20, singleMg: single, dailyMg: dailyRange, formula: `${basis} ÷ ${div}回 (20mg/g)`, adultCapped: capped }),
+              buildFormItem({ formName: 'アスベリンシロップ0.5% (5mg/mL)', type: 'syrup', conc: 5, singleMg: single, dailyMg: dailyRange, formula: `${basis} ÷ ${div}回 (5mg/mL)`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'astomin',
+        name: 'アストミン（旧称：ホフバン）',
+        generic: 'ジメモルファンリン酸塩',
+        aliases: 'あすとみん ほふばん ホフバン じめもるふぁん 散 シロップ 錠',
+        category: '鎮咳・去痰',
+        badge: '鎮咳剤',
+        altGroup: 'antitussive',
+        divOptions: [3, 2],
+        defaultDiv: 3,
+        evaluate(ageY, totalM, wt, div) {
+          let dailyRange, basis, capped = false;
+          if (ageY < 2) { dailyRange = [7.5, 11.25]; basis = '2歳未満: 7.5〜11.25mg/日'; }
+          else if (ageY < 4) { dailyRange = [11.25, 15]; basis = '2〜3歳: 11.25〜15mg/日'; }
+          else if (ageY < 7) { dailyRange = [15, 22.5]; basis = '4〜6歳: 15〜22.5mg/日'; }
+          else if (ageY < 15) { dailyRange = [22.5, 30]; basis = '7〜14歳: 22.5〜30mg/日(最大35mg)'; }
+          else { dailyRange = [30, 60]; basis = '15歳以上(成人): 30〜60mg/日'; capped = true; }
+          const single = [dailyRange[0] / div, dailyRange[1] / div];
+          const tabEligible = ageY >= 7;
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'アストミン散10% / ホフバン散10% (100mg/g)', type: 'powder', conc: 100, singleMg: single, dailyMg: dailyRange, formula: `${basis} ÷ ${div}回`, adultCapped: capped }),
+              buildFormItem({ formName: 'アストミンシロップ0.25% / ホフバンシロップ0.25% (2.5mg/mL)', type: 'syrup', conc: 2.5, singleMg: single, dailyMg: dailyRange, formula: `${basis} ÷ ${div}回`, adultCapped: capped }),
+              buildFormItem({ formName: 'アストミン錠10mg', type: 'tab', conc: 10, unit: '錠', singleMg: single, dailyMg: dailyRange, formula: `${basis} ÷ ${div}回 (10mg/錠)`, adultCapped: capped, eligible: tabEligible, reason: tabEligible ? '' : '7歳未満は嚥下困難のため散・シロップを推奨' })
+            ]
+          };
+        }
+      },
+      {
+        id: 'medicon',
+        name: 'メジコン',
+        generic: 'デキストロメトルファン臭化水素酸塩水和物',
+        aliases: 'めじこん でくすとろめとるふぁん 散 配合シロップ 錠',
+        category: '鎮咳・去痰',
+        badge: '鎮咳剤',
+        altGroup: 'antitussive',
+        divOptions: [3, 4, 2],
+        defaultDiv: 3,
+        evaluate(ageY, totalM, wt, div) {
+          // 散10%・錠15mg（標準目安: 小児1〜2mg/kg/日、成人1回15〜30mg 1日1〜4回・上限120mg/日）
+          let dMin, dMax, powBasis, powCap = false;
+          if (ageY >= 15) {
+            dMin = 15 * div;
+            dMax = Math.min(30 * div, 120);
+            if (dMin > 120) dMin = 120;
+            powCap = true;
+            powBasis = `成人量: 1回15〜30mg × ${div}回 (上限120mg/日)`;
+          } else {
+            dMin = 1 * wt;
+            dMax = 2 * wt;
+            if (dMin > 120) { dMin = 120; powCap = true; }
+            if (dMax > 120) { dMax = 120; powCap = true; }
+            powBasis = `小児目安: 1〜2mg/kg × ${wt}kg (成人上限120mg/日) ÷ ${div}回`;
+          }
+          const powDaily = [dMin, dMax];
+          const powSingle = [dMin / div, dMax / div];
+          const tabNote = ageY < 6 ? '6歳未満は嚥下困難のため散剤・シロップを推奨' : '';
+
+          // 配合シロップ（添付文書年齢別1回量 × 回数、デキストロメトルファン2.5mg/mL）
+          let syrSingleML, syrBasis, syrCap = false;
+          if (totalM < 3) { syrSingleML = 0.5; syrBasis = '3ヶ月未満: 1回0.5mL'; }
+          else if (totalM < 6) { syrSingleML = 1.0; syrBasis = '3〜6ヶ月未満: 1回1.0mL'; }
+          else if (totalM < 12) { syrSingleML = 1.5; syrBasis = '6〜12ヶ月未満: 1回1.5mL'; }
+          else if (ageY < 3) { syrSingleML = 2.0; syrBasis = '1〜2歳: 1回2.0mL'; }
+          else if (ageY < 5) { syrSingleML = 3.0; syrBasis = '3〜4歳: 1回3.0mL'; }
+          else if (ageY < 7) { syrSingleML = 4.0; syrBasis = '5〜6歳: 1回4.0mL'; }
+          else if (ageY < 11) { syrSingleML = 5.0; syrBasis = '7〜10歳: 1回5.0mL'; }
+          else if (ageY < 15) { syrSingleML = 7.0; syrBasis = '11〜14歳: 1回7.0mL'; }
+          else { syrSingleML = 10.0; syrBasis = '15歳以上(成人): 1回10.0mL'; syrCap = true; }
+          const syrSingleMg = syrSingleML * 2.5;
+          const syrDailyMg = syrSingleMg * div;
+
+          return {
+            eligible: true,
+            adultCapped: powCap || syrCap,
+            items: [
+              buildFormItem({ formName: 'メジコン散10% (100mg/g)', type: 'powder', conc: 100, singleMg: powSingle, dailyMg: powDaily, formula: `${powBasis} (100mg/g)`, adultCapped: powCap }),
+              buildFormItem({ formName: 'メジコン配合シロップ (デキストロメトルファン2.5mg/mL)', type: 'syrup', conc: 2.5, singleMg: syrSingleMg, dailyMg: syrDailyMg, formula: `${syrBasis} × ${div}回 (添付文書年齢別)`, adultCapped: syrCap }),
+              buildFormItem({ formName: 'メジコン錠15mg (15mg/錠)', type: 'halftab', conc: 15, unit: '錠', singleMg: powSingle, dailyMg: powDaily, formula: `${powBasis} (0.5錠単位換算)`, adultCapped: powCap, note: tabNote })
+            ]
+          };
+        }
+      },
+      {
+        id: 'huscode',
+        name: 'フスコデ',
+        generic: 'ジヒドロコデインリン酸塩・dl-メチルエフェドリン・クロルフェニラミン',
+        aliases: 'ふすこで じひどろこでいん 配合錠 配合シロップ',
+        category: '鎮咳・去痰',
+        badge: '鎮咳配合剤',
+        altGroup: 'antitussive',
+        divOptions: [3],
+        defaultDiv: 3,
+        evaluate(ageY) {
+          if (ageY < 12) {
+            return {
+              eligible: false,
+              reason: '【12歳未満禁忌】重篤な呼吸抑制リスクのため12歳未満の小児には投与禁忌です。',
+              items: []
+            };
+          }
+          return {
+            eligible: true,
+            adultCapped: true,
+            items: [
+              { formName: 'フスコデ配合錠', eligible: true, singleForm: '3錠', dailyForm: '9錠', singlePotency: 'ジヒドロコデイン9mg', dailyPotency: 'ジヒドロコデイン27mg', formula: '12歳以上(成人量): 1回3錠 1日3回', adultCapped: true },
+              { formName: 'フスコデ配合シロップ', eligible: true, singleForm: '3.3mL', dailyForm: '10.0mL', singlePotency: 'ジヒドロコデイン10mg', dailyPotency: 'ジヒドロコデイン30mg', formula: '12歳以上(成人量): 1日10mLを3回分割', adultCapped: true }
+            ]
+          };
+        }
+      },
+      {
+        id: 'coldrin',
+        name: 'コルドリン錠12.5mg',
+        generic: 'クロフェダノール塩酸塩',
+        aliases: 'こるどりん くろふぇだのーる 錠',
+        category: '鎮咳・去痰',
+        badge: '鎮咳剤',
+        altGroup: 'antitussive',
+        divOptions: [3],
+        defaultDiv: 3,
+        evaluate(ageY) {
+          if (ageY < 15) {
+            return {
+              eligible: false,
+              reason: '添付文書上、小児（15歳未満）の用法・用量設定がありません。',
+              items: []
+            };
+          }
+          return {
+            eligible: true,
+            adultCapped: true,
+            items: [
+              { formName: 'コルドリン錠12.5mg', eligible: true, singleForm: '2錠', dailyForm: '6錠', singlePotency: '25mg', dailyPotency: '75mg', formula: '成人量: 1回2錠(25mg) 1日3回', adultCapped: true }
+            ]
+          };
+        }
+      },
+      {
+        id: 'mucodyne',
+        name: 'ムコダイン',
+        generic: 'L-カルボシステイン',
+        aliases: 'むこだいん かるぼしすていん DS シロップ 錠',
+        category: '鎮咳・去痰',
+        badge: '去痰薬',
+        altGroup: 'expectorant',
+        divOptions: [3, 2],
+        defaultDiv: 3,
+        evaluate(ageY, totalM, wt, div) {
+          let daily = 30 * wt;
+          let capped = false;
+          if (daily > 1500) { daily = 1500; capped = true; }
+          let single = daily / div;
+          if (single > 500) { single = 500; capped = true; }
+          const tabElig = ageY >= 6 && wt >= 18;
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'ムコダインDS50% (500mg/g)', type: 'powder', conc: 500, singleMg: single, dailyMg: daily, formula: `30mg/kg × ${wt}kg = ${fmtMg(30*wt)}mg/日${capped?' (成人上限1500mg)':''} ÷ ${div}回`, adultCapped: capped }),
+              buildFormItem({ formName: 'ムコダインシロップ5% (50mg/mL)', type: 'syrup', conc: 50, singleMg: single, dailyMg: daily, formula: `30mg/kg × ${wt}kg = ${fmtMg(30*wt)}mg/日${capped?' (成人上限1500mg)':''} ÷ ${div}回`, adultCapped: capped }),
+              buildFormItem({ formName: 'ムコダイン錠250mg', type: 'tab', conc: 250, unit: '錠', singleMg: single, dailyMg: daily, formula: `250mg/錠換算 (嚥下可能年齢目安: 6歳以上)`, adultCapped: capped, eligible: tabElig, reason: tabElig ? '' : '6歳未満・体重18kg未満は嚥下困難のためDS・シロップを推奨' })
+            ]
+          };
+        }
+      },
+      {
+        id: 'mucosolvan',
+        name: 'ムコサール / アンブロキソール',
+        generic: 'アンブロキソール塩酸塩',
+        aliases: 'むこさーる あんぶろきそーる DS シロップ',
+        category: '鎮咳・去痰',
+        badge: '去痰薬',
+        altGroup: 'expectorant',
+        divOptions: [3, 2],
+        defaultDiv: 3,
+        evaluate(ageY, totalM, wt, div) {
+          let daily = 0.9 * wt;
+          let capped = false;
+          if (daily > 45) { daily = 45; capped = true; }
+          const single = daily / div;
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'ムコサールDS1.5% / アンブロキソールDS1.5% (15mg/g)', type: 'powder', conc: 15, singleMg: single, dailyMg: daily, formula: `0.9mg/kg × ${wt}kg = ${fmtMg(0.9*wt)}mg/日${capped?' (成人上限45mg)':''} ÷ ${div}回`, adultCapped: capped }),
+              buildFormItem({ formName: 'ムコサールシロップ0.3% / アンブロキソールシロップ0.3% (3mg/mL)', type: 'syrup', conc: 3, singleMg: single, dailyMg: daily, formula: `0.9mg/kg × ${wt}kg = ${fmtMg(0.9*wt)}mg/日${capped?' (成人上限45mg)':''} ÷ ${div}回`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+
+      // ==================== 抗ヒスタミン剤・抗アレルギー剤 ====================
+      {
+        id: 'tavegyl',
+        name: 'テルギンGドライシロップ0.1%',
+        generic: 'クレマスチンフマル酸塩',
+        aliases: 'てるぎん くれますちん タベジール DS',
+        category: '抗アレルギー・抗ヒスタミン',
+        badge: '抗ヒスタミン剤(第1世代)',
+        altGroup: 'antihistamine',
+        divOptions: [2, 3],
+        defaultDiv: 2,
+        evaluate(ageY, totalM, wt, div) {
+          if (ageY < 1) {
+            return { eligible: false, reason: '1歳未満は添付文書上の小児用量設定なし（適応外）。', items: [] };
+          }
+          let daily, basis, capped = false;
+          if (ageY < 3) { daily = 0.4; basis = '1〜3歳未満: 0.4mg/日'; }
+          else if (ageY < 5) { daily = 0.5; basis = '3〜5歳未満: 0.5mg/日'; }
+          else if (ageY < 8) { daily = 0.7; basis = '5〜8歳未満: 0.7mg/日'; }
+          else if (ageY < 11) { daily = 1.0; basis = '8〜11歳未満: 1.0mg/日'; }
+          else if (ageY < 15) { daily = 1.3; basis = '11〜15歳未満: 1.3mg/日'; }
+          else { daily = 2.0; basis = '15歳以上(成人上限): 2.0mg/日'; capped = true; }
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'テルギンGドライシロップ0.1% (1mg/g)', type: 'powder', conc: 1, singleMg: daily / div, dailyMg: daily, formula: `${basis} ÷ ${div}回`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'periactin',
+        name: 'ペリアクチン',
+        generic: 'シプロヘプタジン塩酸塩水和物',
+        aliases: 'ぺりあくちん しぷろへぷたじん 散 シロップ',
+        category: '抗アレルギー・抗ヒスタミン',
+        badge: '抗ヒスタミン剤(第1世代)',
+        altGroup: 'antihistamine',
+        divOptions: [3, 2],
+        defaultDiv: 3,
+        evaluate(ageY, totalM, wt, div) {
+          if (ageY < 2) {
+            return { eligible: false, reason: '2歳未満は安全性未確立のため、原則他剤を検討してください。', items: [] };
+          }
+          let dailyMin = 0.3 * wt, dailyMax = 0.4 * wt;
+          let maxCap = ageY < 7 ? 12 : 16;
+          let capped = false;
+          if (dailyMin > maxCap) { dailyMin = maxCap; capped = true; }
+          if (dailyMax > maxCap) { dailyMax = maxCap; capped = true; }
+          const daily = [dailyMin, dailyMax];
+          const single = [dailyMin / div, dailyMax / div];
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'ペリアクチン散1% (10mg/g)', type: 'powder', conc: 10, singleMg: single, dailyMg: daily, formula: `0.3〜0.4mg/kg × ${wt}kg (上限${maxCap}mg/日) ÷ ${div}回`, adultCapped: capped }),
+              buildFormItem({ formName: 'ペリアクチンシロップ0.04% (0.4mg/mL)', type: 'syrup', conc: 0.4, singleMg: single, dailyMg: daily, formula: `0.3〜0.4mg/kg × ${wt}kg (上限${maxCap}mg/日) ÷ ${div}回`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'nipolazin',
+        name: 'ニポラジン小児用細粒0.6%',
+        generic: 'メキタジン',
+        aliases: 'にぽらじん めきたじん ゼスラン 細粒',
+        category: '抗アレルギー・抗ヒスタミン',
+        badge: '抗ヒスタミン剤(第2世代)',
+        altGroup: 'antihistamine',
+        divOptions: [2, 3],
+        defaultDiv: 2,
+        evaluate(ageY, totalM, wt, div) {
+          let daily = 0.12 * wt;
+          let capped = false;
+          if (daily > 6) { daily = 6; capped = true; }
+          let single = daily / div;
+          if (single > 3) { single = 3; capped = true; }
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'ニポラジン小児用細粒0.6% (6mg/g)', type: 'powder', conc: 6, singleMg: single, dailyMg: daily, formula: `0.12mg/kg × ${wt}kg = ${fmtMg(0.12*wt)}mg/日${capped?' (成人上限6mg)':''} ÷ ${div}回`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'allelock',
+        name: 'アレロック',
+        generic: 'オロパタジン塩酸塩',
+        aliases: 'あれろっく おろぱたじん 顆粒 錠 OD錠',
+        category: '抗アレルギー・抗ヒスタミン',
+        badge: '抗ヒスタミン剤(第2世代)',
+        altGroup: 'antihistamine',
+        divOptions: [2],
+        defaultDiv: 2,
+        evaluate(ageY) {
+          if (ageY < 2) {
+            return { eligible: false, reason: '2歳未満は添付文書上適応外です。', items: [] };
+          }
+          const isChild = ageY < 7;
+          const single = isChild ? 2.5 : 5;
+          const daily = single * 2;
+          const capped = !isChild;
+          const basis = isChild ? '2〜7歳未満: 1回2.5mg 1日2回' : '7歳以上(成人量): 1回5mg 1日2回';
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'アレロック顆粒0.5% (5mg/g)', type: 'powder', conc: 5, singleMg: single, dailyMg: daily, formula: basis, adultCapped: capped }),
+              buildFormItem({ formName: 'アレロック錠2.5mg', type: 'tab', conc: 2.5, unit: '錠', singleMg: single, dailyMg: daily, formula: basis, adultCapped: capped, eligible: !isChild, reason: isChild ? '7歳未満は錠剤適応外（顆粒0.5%を使用）' : '' }),
+              buildFormItem({ formName: 'アレロック錠5mg', type: 'tab', conc: 5, unit: '錠', singleMg: single, dailyMg: daily, formula: basis, adultCapped: capped, eligible: !isChild, reason: isChild ? '7歳未満は錠剤適応外（顆粒0.5%を使用）' : '' }),
+              buildFormItem({ formName: 'アレロックOD錠5mg', type: 'tab', conc: 5, unit: '錠', singleMg: single, dailyMg: daily, formula: basis, adultCapped: capped, eligible: !isChild, reason: isChild ? '7歳未満はOD錠適応外（顆粒0.5%を使用）' : '' })
+            ]
+          };
+        }
+      },
+      {
+        id: 'xyzal',
+        name: 'ザイザル / レボセチリジン',
+        generic: 'レボセチリジン塩酸塩',
+        aliases: 'ざいざる れぼせちりじん シロップ DS',
+        category: '抗アレルギー・抗ヒスタミン',
+        badge: '抗ヒスタミン剤(第2世代)',
+        altGroup: 'antihistamine',
+        divOptions: [2, 1],
+        defaultDiv: 2,
+        evaluate(ageY, totalM) {
+          if (totalM < 6) {
+            return { eligible: false, reason: '生後6ヶ月未満は適応外です。', items: [] };
+          }
+          let single, daily, basis, capped = false;
+          if (ageY < 1) { single = 1.25; daily = 1.25; basis = '6ヶ月〜1歳未満: 1回1.25mg 1日1回(就寝前)'; }
+          else if (ageY < 7) { single = 1.25; daily = 2.5; basis = '1〜7歳未満: 1回1.25mg 1日2回'; }
+          else if (ageY < 15) { single = 2.5; daily = 5; basis = '7〜15歳未満: 1回2.5mg 1日2回'; }
+          else { single = 5; daily = 5; basis = '15歳以上(成人): 1回5mg 1日1回(上限10mg/日)'; capped = true; }
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'ザイザルシロップ0.05% (0.5mg/mL)', type: 'syrup', conc: 0.5, singleMg: single, dailyMg: daily, formula: basis, adultCapped: capped }),
+              buildFormItem({ formName: 'レボセチリジンDS0.5% (5mg/g)', type: 'powder', conc: 5, singleMg: single, dailyMg: daily, formula: basis, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'allegra',
+        name: 'アレグラ / フェキソフェナジン',
+        generic: 'フェキソフェナジン塩酸塩',
+        aliases: 'あれぐら ふぇきそふぇなじん DS 錠',
+        category: '抗アレルギー・抗ヒスタミン',
+        badge: '抗ヒスタミン剤(第2世代)',
+        altGroup: 'antihistamine',
+        divOptions: [2],
+        defaultDiv: 2,
+        evaluate(ageY, totalM) {
+          if (totalM < 6) {
+            return { eligible: false, reason: '生後6ヶ月未満は適応外です。', items: [] };
+          }
+          let single, daily, basis, capped = false;
+          if (ageY < 2) { single = 15; daily = 30; basis = '6ヶ月〜2歳未満: 1回15mg 1日2回'; }
+          else if (ageY < 12) { single = 30; daily = 60; basis = '2〜12歳未満: 1回30mg 1日2回'; }
+          else { single = 60; daily = 120; basis = '12歳以上(成人上限): 1回60mg 1日2回'; capped = true; }
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'フェキソフェナジンDS5% (50mg/g)', type: 'powder', conc: 50, singleMg: single, dailyMg: daily, formula: basis, adultCapped: capped }),
+              buildFormItem({ formName: 'フェキソフェナジンDS6% (60mg/g)', type: 'powder', conc: 60, singleMg: single, dailyMg: daily, formula: basis, adultCapped: capped }),
+              buildFormItem({ formName: 'アレグラ錠30mg', type: 'tab', conc: 30, unit: '錠', singleMg: single, dailyMg: daily, formula: basis, adultCapped: capped, eligible: ageY >= 7, reason: ageY < 7 ? '7歳未満は錠剤適応外（フェキソフェナジンDSを使用）' : '' }),
+              buildFormItem({ formName: 'アレグラ錠60mg', type: 'tab', conc: 60, unit: '錠', singleMg: single, dailyMg: daily, formula: basis, adultCapped: capped, eligible: ageY >= 12, reason: ageY < 12 ? '12歳未満は60mg錠適応外（7歳以上は30mg錠、7歳未満はDSを使用）' : '' })
+            ]
+          };
+        }
+      },
+      {
+        id: 'ebastel',
+        name: 'エバステルOD錠5mg',
+        generic: 'エバスチン',
+        aliases: 'えばすてる えばすちん OD錠',
+        category: '抗アレルギー・抗ヒスタミン',
+        badge: '抗ヒスタミン剤(第2世代)',
+        altGroup: 'antihistamine',
+        divOptions: [1],
+        defaultDiv: 1,
+        evaluate(ageY) {
+          if (ageY < 15) {
+            return { eligible: false, reason: '添付文書上、小児（15歳未満）の用法・用量設定がありません。', items: [] };
+          }
+          return {
+            eligible: true,
+            adultCapped: true,
+            items: [
+              { formName: 'エバステルOD錠5mg', eligible: true, singleForm: '1〜2錠', dailyForm: '1〜2錠', singlePotency: '5〜10mg', dailyPotency: '5〜10mg', formula: '成人量: 1回5〜10mg 1日1回', adultCapped: true }
+            ]
+          };
+        }
+      },
+      {
+        id: 'kipres',
+        name: 'キプレス / シングレア',
+        generic: 'モンテルカストナトリウム',
+        aliases: 'きぷれす しんぐれあ もんてるかすと 細粒 チュアブル',
+        category: '抗アレルギー・抗ヒスタミン',
+        badge: 'ロイコトリエン受容体拮抗薬',
+        altGroup: 'ltra',
+        divOptions: [1],
+        defaultDiv: 1,
+        evaluate(ageY) {
+          if (ageY < 1) {
+            return { eligible: false, reason: '1歳未満はキプレス細粒・シングレアチュアブルともに適応外です。', items: [] };
+          }
+          const granElig = ageY >= 1 && ageY < 6;
+          const chewElig = ageY >= 6 && ageY < 15;
+          return {
+            eligible: granElig || chewElig,
+            reason: ageY >= 15 ? '15歳以上は成人用10mg錠が適応となります。' : '',
+            items: [
+              { formName: 'キプレス細粒4mg (1包4mg)', eligible: granElig, reason: granElig ? '' : '適応年齢は1歳以上6歳未満（6歳以上はチュアブル5mg）', singleForm: '1包', dailyForm: '1包', singlePotency: '4mg', dailyPotency: '4mg', formula: '1〜6歳未満: 1回4mg(1包) 1日1回就寝前', adultCapped: false },
+              { formName: 'シングレアチュアブル錠5mg', eligible: chewElig, reason: chewElig ? '' : (ageY < 6 ? '6歳未満は適応外（1〜5歳はキプレス細粒4mg）' : '15歳以上は成人用10mg錠'), singleForm: '1錠', dailyForm: '1錠', singlePotency: '5mg', dailyPotency: '5mg', formula: '6〜15歳未満: 1回5mg(1錠) 1日1回就寝前', adultCapped: false }
+            ]
+          };
+        }
+      },
+      {
+        id: 'onon',
+        name: 'オノン / プランルカスト',
+        generic: 'プランルカスト水和物',
+        aliases: 'おのん ぷらんるかすと DS カプセル 錠',
+        category: '抗アレルギー・抗ヒスタミン',
+        badge: 'ロイコトリエン受容体拮抗薬',
+        altGroup: 'ltra',
+        divOptions: [2],
+        defaultDiv: 2,
+        evaluate(ageY, totalM, wt) {
+          let daily = 7 * wt;
+          let capped = false;
+          if (daily > 450) { daily = 450; capped = true; }
+          const single = daily / 2;
+          const capElig = ageY >= 15;
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'オノンドライシロップ10% (100mg/g)', type: 'powder', conc: 100, singleMg: single, dailyMg: daily, formula: `通常7mg/kg × ${wt}kg = ${fmtMg(7*wt)}mg/日 (最大10mg/kg、上限450mg/日) 分2`, adultCapped: capped }),
+              buildFormItem({ formName: 'オノンカプセル112.5mg', type: 'tab', conc: 112.5, unit: 'カプセル', singleMg: 225, dailyMg: 450, formula: '成人量: 1回2カプセル(225mg) 1日2回', adultCapped: true, eligible: capElig, reason: capElig ? '' : '15歳未満は原則オノンDS10%を使用' }),
+              buildFormItem({ formName: 'プランルカスト錠112.5mg', type: 'tab', conc: 112.5, unit: '錠', singleMg: 225, dailyMg: 450, formula: '成人量: 1回2錠(225mg) 1日2回', adultCapped: true, eligible: capElig, reason: capElig ? '' : '15歳未満は原則オノンDS10%を使用' })
+            ]
+          };
+        }
+      },
+      {
+        id: 'celestamine',
+        name: 'セレスタミン配合シロップ',
+        generic: 'ベタメタゾン・d-クロルフェニラミンマレイン酸塩',
+        aliases: 'せれすたみん べためたぞん シロップ',
+        category: '抗アレルギー・抗ヒスタミン',
+        badge: 'ステロイド配合抗ヒスタミン剤',
+        altGroup: 'antihistamine',
+        divOptions: [2, 3, 1, 4],
+        defaultDiv: 2,
+        warningBadge: '漫然投与禁止（ステロイド配合）',
+        evaluate(ageY, totalM, wt, div) {
+          const singleML = ageY < 15 ? 5.0 : 5.0;
+          const dailyML = singleML * div;
+          return {
+            eligible: true,
+            adultCapped: ageY >= 15,
+            items: [
+              { formName: 'セレスタミン配合シロップ', eligible: true, singleForm: `${fmtML(singleML)}mL`, dailyForm: `${fmtML(dailyML)}mL`, singlePotency: `ベタメタゾン${fmtMg(singleML*0.05)}mg`, dailyPotency: `ベタメタゾン${fmtMg(dailyML*0.05)}mg`, formula: `添付文書: 1回5mLを1日1〜4回(年齢・症状により適宜減量)`, adultCapped: ageY >= 15 }
+            ]
+          };
+        }
+      },
+
+      // ==================== ステロイド・点鼻ステロイド薬 ====================
+      {
+        id: 'dexamethasone',
+        name: 'デキサメタゾンエリキシル0.01%',
+        generic: 'デキサメタゾン',
+        aliases: 'できさめたぞん えりきしる デカドロン',
+        category: 'ステロイド・点鼻',
+        badge: '経口ステロイド薬',
+        altGroup: 'steroid',
+        divOptions: [2, 3, 1, 4],
+        defaultDiv: 2,
+        evaluate(ageY, totalM, wt, div) {
+          let dMin = 0.05 * wt, dMax = 0.15 * wt;
+          let capped = false;
+          if (dMin > 8) { dMin = 8; capped = true; }
+          if (dMax > 8) { dMax = 8; capped = true; }
+          const daily = [dMin, dMax];
+          const single = [dMin / div, dMax / div];
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'デキサメタゾンエリキシル0.01% (0.1mg/mL)', type: 'syrup', conc: 0.1, singleMg: single, dailyMg: daily, formula: `0.05〜0.15mg/kg × ${wt}kg (成人上限8mg/日) ÷ ${div}回`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'allermist',
+        name: 'アラミスト点鼻液27.5μg',
+        generic: 'フルチカゾンフランカルボン酸エステル',
+        aliases: 'あらみすと ふるちかぞん 点鼻',
+        category: 'ステロイド・点鼻',
+        badge: '点鼻ステロイド薬',
+        altGroup: 'nasal',
+        divOptions: [1],
+        defaultDiv: 1,
+        evaluate(ageY) {
+          if (ageY < 2) {
+            return { eligible: false, reason: '2歳未満は適応外です。', items: [] };
+          }
+          const isAdult = ageY >= 15;
+          return {
+            eligible: true,
+            adultCapped: isAdult,
+            items: [
+              { formName: 'アラミスト点鼻液27.5μg', eligible: true, singleForm: isAdult ? '各鼻腔2噴霧' : '各鼻腔1噴霧', dailyForm: isAdult ? '計4噴霧/日' : '計2噴霧/日', singlePotency: isAdult ? '110μg' : '55μg', dailyPotency: isAdult ? '110μg' : '55μg', formula: isAdult ? '15歳以上(成人): 各鼻腔2噴霧 1日1回' : '2〜15歳未満: 各鼻腔1噴霧 1日1回', adultCapped: isAdult }
+            ]
+          };
+        }
+      },
+      {
+        id: 'nasonex',
+        name: 'ナゾネックス点鼻液50μg',
+        generic: 'モメタゾンフランカルボン酸エステル水和物',
+        aliases: 'なぞねっくす もめたぞん 点鼻',
+        category: 'ステロイド・点鼻',
+        badge: '点鼻ステロイド薬',
+        altGroup: 'nasal',
+        divOptions: [1],
+        defaultDiv: 1,
+        evaluate(ageY) {
+          if (ageY < 3) {
+            return { eligible: false, reason: '3歳未満は適応外です（2歳以上ならアラミスト点鼻液が適応）。', items: [] };
+          }
+          const isAdult = ageY >= 12;
+          return {
+            eligible: true,
+            adultCapped: isAdult,
+            items: [
+              { formName: 'ナゾネックス点鼻液50μg', eligible: true, singleForm: isAdult ? '各鼻腔2噴霧' : '各鼻腔1噴霧', dailyForm: isAdult ? '計4噴霧/日' : '計2噴霧/日', singlePotency: isAdult ? '200μg' : '100μg', dailyPotency: isAdult ? '200μg' : '100μg', formula: isAdult ? '12歳以上(成人): 各鼻腔2噴霧 1日1回' : '3〜12歳未満: 各鼻腔1噴霧 1日1回', adultCapped: isAdult }
+            ]
+          };
+        }
+      },
+
+      // ==================== 気管支拡張剤 ====================
+      {
+        id: 'meptin',
+        name: 'メプチン',
+        generic: 'プロカテロール塩酸塩水和物',
+        aliases: 'めぷちん ぷろかてろーる DS シロップ',
+        category: '気管支拡張',
+        badge: '気管支拡張剤(β2刺激薬)',
+        altGroup: 'bronchodilator',
+        divOptions: [2, 3],
+        defaultDiv: 2,
+        evaluate(ageY, totalM, wt, div) {
+          let singleUg, basis, capped = false;
+          if (ageY < 6) {
+            singleUg = 1.25 * wt;
+            if (singleUg > 25) singleUg = 25;
+            basis = `6歳未満: 1回1.25μg/kg × ${wt}kg`;
+          } else if (ageY < 15) {
+            singleUg = 25;
+            basis = '6歳以上: 1回25μg 1日2回(朝・就寝前)';
+          } else {
+            singleUg = 50;
+            basis = '成人上限: 1回50μg 1日2回';
+            capped = true;
+          }
+          let dailyUg = singleUg * div;
+          if (dailyUg > 100) { dailyUg = 100; capped = true; }
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'メプチンドライシロップ0.005% (50μg/g)', type: 'powder', conc: 50, singleMg: singleUg, dailyMg: dailyUg, potUnit: 'μg', formula: `${basis} × ${div}回 (50μg/g)`, adultCapped: capped }),
+              buildFormItem({ formName: 'メプチンシロップ5μg/mL', type: 'syrup', conc: 5, singleMg: singleUg, dailyMg: dailyUg, potUnit: 'μg', formula: `${basis} × ${div}回 (5μg/mL)`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'hokunalin',
+        name: 'ホクナリンテープ',
+        generic: 'ツロブテロール',
+        aliases: 'ほくなりん つろぶてろーる テープ 貼付',
+        category: '気管支拡張',
+        badge: '気管支拡張剤(貼付)',
+        altGroup: 'bronchodilator',
+        divOptions: [1],
+        defaultDiv: 1,
+        evaluate(ageY, totalM) {
+          if (totalM < 6) {
+            return { eligible: false, reason: '生後6ヶ月未満は適応外です（メプチン等を検討）。', items: [] };
+          }
+          let dose, basis, capped = false;
+          if (ageY < 3) { dose = '0.5mg'; basis = '6ヶ月〜3歳未満: 0.5mg 1日1回貼付'; }
+          else if (ageY < 9) { dose = '1mg'; basis = '3〜9歳未満: 1mg 1日1回貼付'; }
+          else { dose = '2mg'; basis = '9歳以上(成人量): 2mg 1日1回貼付'; capped = true; }
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              { formName: `ホクナリンテープ${dose}`, eligible: true, singleForm: '1枚', dailyForm: '1枚', singlePotency: dose, dailyPotency: dose, formula: basis, adultCapped: capped }
+            ]
+          };
+        }
+      },
+
+      // ==================== 解熱鎮痛剤・抗プラスミン剤 ====================
+      {
+        id: 'calonal',
+        name: 'カロナール',
+        generic: 'アセトアミノフェン',
+        aliases: 'かろなーる あせとあみのふぇん 細粒 シロップ 錠',
+        category: '解熱鎮痛・抗プラスミン',
+        badge: '解熱鎮痛剤',
+        altGroup: 'antipyretic',
+        divOptions: [3, 2, 4],
+        defaultDiv: 3,
+        note: '頓用（4〜6時間以上あける）。1日総量上限は60mg/kgかつ1500mg/日。',
+        evaluate(ageY, totalM, wt, div) {
+          let sMin = 10 * wt, sMax = 15 * wt;
+          let capped = false;
+          if (sMin > 500) { sMin = 500; capped = true; }
+          if (sMax > 500) { sMax = 500; capped = true; }
+          let dMin = sMin * div, dMax = Math.min(sMax * div, 60 * wt);
+          if (dMin > 1500) { dMin = 1500; capped = true; }
+          if (dMax > 1500) { dMax = 1500; capped = true; }
+          const single = [sMin, sMax];
+          const daily = [dMin, dMax];
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'カロナール細粒20% (200mg/g)', type: 'powder', conc: 200, singleMg: single, dailyMg: daily, formula: `1回10〜15mg/kg × ${wt}kg (1回上限500mg・1日上限1500mg)`, adultCapped: capped }),
+              buildFormItem({ formName: 'カロナールシロップ2% (20mg/mL)', type: 'syrup', conc: 20, singleMg: single, dailyMg: daily, formula: `1回10〜15mg/kg × ${wt}kg (20mg/mL)`, adultCapped: capped }),
+              buildFormItem({ formName: 'カロナール錠200mg', type: 'tab', conc: 200, unit: '錠', singleMg: single, dailyMg: daily, formula: `200mg/錠換算 (体重14kg以上目安)`, adultCapped: capped, eligible: wt >= 13, reason: wt < 13 ? '体重13kg未満は細粒・シロップ推奨' : '' }),
+              buildFormItem({ formName: 'カロナール錠300mg', type: 'tab', conc: 300, unit: '錠', singleMg: single, dailyMg: daily, formula: `300mg/錠換算 (体重20kg以上目安)`, adultCapped: capped, eligible: wt >= 20, reason: wt < 20 ? '体重20kg未満は200mg錠・細粒・シロップ推奨' : '' })
+            ]
+          };
+        }
+      },
+      {
+        id: 'pontal',
+        name: 'ポンタールシロップ3.25%',
+        generic: 'メフェナム酸',
+        aliases: 'ぽんたーる めふぇなむさん シロップ',
+        category: '解熱鎮痛・抗プラスミン',
+        badge: '解熱鎮痛剤(NSAIDs)',
+        altGroup: 'antipyretic',
+        divOptions: [2, 1],
+        defaultDiv: 2,
+        warningBadge: 'インフル・水痘の発熱は原則禁忌（脳症リスク）→カロナール推奨',
+        evaluate(ageY, totalM, wt, div) {
+          let single = 6.5 * wt;
+          let capped = false;
+          if (single > 500) { single = 500; capped = true; }
+          let daily = single * div;
+          if (daily > 1500) { daily = 1500; capped = true; }
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'ポンタールシロップ3.25% (32.5mg/mL)', type: 'syrup', conc: 32.5, singleMg: single, dailyMg: daily, formula: `1回6.5mg/kg (0.2mL/kg) × ${wt}kg、1日2回まで`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'transamin',
+        name: 'トランサミン',
+        generic: 'トラネキサム酸',
+        aliases: 'とらんさみん とらねきさむさん 散 シロップ 錠 カプセル',
+        category: '解熱鎮痛・抗プラスミン',
+        badge: '抗プラスミン剤・止血・抗炎症剤',
+        altGroup: 'antiplasmin',
+        divOptions: [3, 2, 4],
+        defaultDiv: 3,
+        evaluate(ageY, totalM, wt, div) {
+          let dailyMg, basis, capped = false;
+          if (ageY < 1) { dailyMg = [75, 200]; basis = '1歳未満: 75〜200mg/日'; }
+          else if (ageY <= 3) { dailyMg = [150, 350]; basis = '1〜3歳: 150〜350mg/日'; }
+          else if (ageY <= 6) { dailyMg = [250, 650]; basis = '4〜6歳: 250〜650mg/日'; }
+          else if (ageY <= 14) { dailyMg = [400, 1000]; basis = '7〜14歳: 400〜1,000mg/日'; }
+          else { dailyMg = [750, 2000]; basis = '15歳以上(成人上限): 750〜2,000mg/日'; capped = true; }
+          const singleMg = [dailyMg[0] / div, dailyMg[1] / div];
+          const solidNote = ageY < 6 ? '6歳未満は嚥下・用量調整困難のため散剤・シロップ推奨' : '';
+          const capNote = ageY < 6
+            ? '6歳未満は嚥下困難・カプセル分割不可のため散剤・シロップ推奨'
+            : 'カプセルは分割不可のため1カプセル単位の目安を表示';
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'トランサミン散50% (500mg/g)', type: 'powder', conc: 500, singleMg: singleMg, dailyMg: dailyMg, formula: `${basis} ÷ ${div}回 (500mg/g)`, adultCapped: capped }),
+              buildFormItem({ formName: 'トランサミンシロップ5% (50mg/mL)', type: 'syrup', conc: 50, singleMg: singleMg, dailyMg: dailyMg, formula: `${basis} ÷ ${div}回 (50mg/mL)`, adultCapped: capped }),
+              buildFormItem({ formName: 'トランサミン錠250mg (250mg/錠)', type: 'halftab', conc: 250, unit: '錠', singleMg: singleMg, dailyMg: dailyMg, formula: `${basis} ÷ ${div}回 (0.5錠単位換算)`, adultCapped: capped, note: solidNote }),
+              buildFormItem({ formName: 'トランサミン錠500mg (500mg/錠)', type: 'halftab', conc: 500, unit: '錠', singleMg: singleMg, dailyMg: dailyMg, formula: `${basis} ÷ ${div}回 (0.5錠単位換算)`, adultCapped: capped, note: solidNote }),
+              buildFormItem({ formName: 'トランサミンカプセル250mg (250mg/カプセル)', type: 'cap', conc: 250, unit: 'カプセル', singleMg: singleMg, dailyMg: dailyMg, formula: `${basis} ÷ ${div}回 (1カプセル単位目安)`, adultCapped: capped, note: capNote })
+            ]
+          };
+        }
+      },
+
+      // ==================== 抗菌薬（すべて適応症切替付き） ====================
+      {
+        id: 'widecillin',
+        name: 'ワイドシリン / サワシリン',
+        generic: 'アモキシシリン水和物',
+        aliases: 'わいどしりん さわしりん あもきししりん 細粒 錠 カプセル',
+        category: '抗菌薬',
+        badge: 'ペニシリン系抗菌薬',
+        altGroup: 'antibiotic',
+        divOptions: [3, 4],
+        defaultDiv: 3,
+        indications: [
+          { id: 'normal', label: '通常感染症' },
+          { id: 'otitis', label: '中耳炎・副鼻腔炎(高用量)' },
+          { id: 'strep', label: 'A群溶連菌' }
+        ],
+        evaluate(ageY, totalM, wt, div, ind = 'normal') {
+          let range = ind === 'otitis' ? [40, 90] : ind === 'strep' ? [30, 50] : [20, 40];
+          let dMin = range[0] * wt, dMax = range[1] * wt;
+          let capped = false;
+          if (dMin > 1500) { dMin = 1500; capped = true; }
+          if (dMax > 1500) { dMax = 1500; capped = true; }
+          const daily = [dMin, dMax];
+          const single = [dMin / div, dMax / div];
+          const tabElig = ageY >= 6 && wt >= 20;
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'ワイドシリン細粒20% (200mg/g)', type: 'powder', conc: 200, singleMg: single, dailyMg: daily, formula: `${range[0]}〜${range[1]}mg/kg × ${wt}kg (成人上限1500mg/日) ÷ ${div}回`, adultCapped: capped }),
+              buildFormItem({ formName: 'サワシリン錠250mg', type: 'tab', conc: 250, unit: '錠', singleMg: single, dailyMg: daily, formula: `250mg/錠換算 (6歳以上・20kg以上目安)`, adultCapped: capped, eligible: tabElig, reason: tabElig ? '' : '年少児はワイドシリン細粒20%を推奨' }),
+              buildFormItem({ formName: 'サワシリンカプセル250mg', type: 'tab', conc: 250, unit: 'カプセル', singleMg: single, dailyMg: daily, formula: `250mg/カプセル換算 (6歳以上・20kg以上目安)`, adultCapped: capped, eligible: tabElig, reason: tabElig ? '' : '年少児はワイドシリン細粒20%を推奨' })
+            ]
+          };
+        }
+      },
+      {
+        id: 'clavamox',
+        name: 'クラバモックス小児用配合ドライシロップ',
+        generic: 'クラブラン酸K・アモキシシリン水和物 (1:14)',
+        aliases: 'くらばもっくす くらぶらんさん あもきししりん DS',
+        category: '抗菌薬',
+        badge: 'β-ラクタマーゼ阻害剤配合ペニシリン',
+        altGroup: 'antibiotic',
+        divOptions: [2],
+        defaultDiv: 2,
+        indications: [
+          { id: 'normal', label: '中耳炎・副鼻腔炎・下気道感染' }
+        ],
+        evaluate(ageY, totalM, wt) {
+          // 力価: AMPC 400mg + CVA 28.5mg = 428.5mg/g (AMPCとして90mg/kg/日 = 製剤0.21g/kg/日, 最大4.04g/日 = AMPC 1732mg相当)
+          let dailyAMPC = 90 * wt;
+          let capped = false;
+          if (dailyAMPC > 1732) { dailyAMPC = 1732; capped = true; }
+          const singleAMPC = dailyAMPC / 2;
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'クラバモックス小児用配合DS (AMPC400mg+CVA28.5mg/g)', type: 'powder', conc: 428.5, singleMg: singleAMPC, dailyMg: dailyAMPC, formula: `AMPC 90mg/kg × ${wt}kg (製剤上限4.04g/日) 分2`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'meiact',
+        name: 'メイアクトMS小児用細粒10%',
+        generic: 'セフジトレンピボキシル',
+        aliases: 'めいあくと せふじとれんぴぼきしる 細粒',
+        category: '抗菌薬',
+        badge: '第3世代セフェム系抗菌薬',
+        altGroup: 'antibiotic',
+        divOptions: [3],
+        defaultDiv: 3,
+        indications: [
+          { id: 'normal', label: '通常感染症 (3mg/kg×3)' },
+          { id: 'severe', label: '肺炎・中耳炎・副鼻腔炎 (6mg/kg×3)' }
+        ],
+        evaluate(ageY, totalM, wt, div, ind = 'normal') {
+          const perDose = ind === 'severe' ? 6 : 3;
+          let single = perDose * wt;
+          let capped = false;
+          if (single > 200) { single = 200; capped = true; }
+          let daily = single * 3;
+          if (daily > 600) { daily = 600; capped = true; }
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'メイアクトMS小児用細粒10% (100mg/g)', type: 'powder', conc: 100, singleMg: single, dailyMg: daily, formula: `1回${perDose}mg/kg × ${wt}kg (1回上限200mg・1日上限600mg) 分3`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'flomox',
+        name: 'フロモックス小児用細粒100mg',
+        generic: 'セフカペンピボキシル塩酸塩水和物',
+        aliases: 'ふろもっくす せふかぺんぴぼきしる 細粒',
+        category: '抗菌薬',
+        badge: '第3世代セフェム系抗菌薬',
+        altGroup: 'antibiotic',
+        divOptions: [3],
+        defaultDiv: 3,
+        indications: [
+          { id: 'normal', label: '通常感染症 (3mg/kg×3)' },
+          { id: 'severe', label: '重症・効果不十分例 (6mg/kg×3)' }
+        ],
+        evaluate(ageY, totalM, wt, div, ind = 'normal') {
+          const perDose = ind === 'severe' ? 6 : 3;
+          const maxDaily = ind === 'severe' ? 600 : 300;
+          let daily = perDose * 3 * wt;
+          let capped = false;
+          if (daily > maxDaily) { daily = maxDaily; capped = true; }
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'フロモックス小児用細粒100mg (10%・100mg/g)', type: 'powder', conc: 100, singleMg: daily / 3, dailyMg: daily, formula: `1回${perDose}mg/kg × ${wt}kg (成人上限${maxDaily}mg/日) 分3`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'tomiron',
+        name: 'トミロン細粒小児用20%',
+        generic: 'セフテラムピボキシル',
+        aliases: 'とみろん せふてらむぴぼきしる 細粒',
+        category: '抗菌薬',
+        badge: '第3世代セフェム系抗菌薬',
+        altGroup: 'antibiotic',
+        divOptions: [3],
+        defaultDiv: 3,
+        indications: [
+          { id: 'normal', label: '通常感染症 (3mg/kg×3)' },
+          { id: 'severe', label: '重症・中耳炎等 (6mg/kg×3)' }
+        ],
+        evaluate(ageY, totalM, wt, div, ind = 'normal') {
+          const perDose = ind === 'severe' ? 6 : 3;
+          const maxDaily = ind === 'severe' ? 600 : 300;
+          let daily = perDose * 3 * wt;
+          let capped = false;
+          if (daily > maxDaily) { daily = maxDaily; capped = true; }
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'トミロン細粒小児用20% (200mg/g)', type: 'powder', conc: 200, singleMg: daily / 3, dailyMg: daily, formula: `1回${perDose}mg/kg × ${wt}kg (成人上限${maxDaily}mg/日) 分3`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'orapenem',
+        name: 'オラペネム小児用細粒10%',
+        generic: 'テビペネムピボキシル',
+        aliases: 'おらぺねむ てびぺねむ 細粒',
+        category: '抗菌薬',
+        badge: '経口カルバペネム系抗菌薬',
+        altGroup: 'antibiotic',
+        divOptions: [2],
+        defaultDiv: 2,
+        indications: [
+          { id: 'normal', label: '中耳炎・副鼻腔炎・肺炎 (4mg/kg×2)' },
+          { id: 'severe', label: '必要時増量 (6mg/kg×2)' }
+        ],
+        evaluate(ageY, totalM, wt, div, ind = 'normal') {
+          const perDose = ind === 'severe' ? 6 : 4;
+          let single = perDose * wt;
+          let capped = false;
+          if (single > 250) { single = 250; capped = true; }
+          let daily = single * 2;
+          if (daily > 500) { daily = 500; capped = true; }
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'オラペネム小児用細粒10% (100mg/g)', type: 'powder', conc: 100, singleMg: single, dailyMg: daily, formula: `1回${perDose}mg/kg × ${wt}kg (1回上限250mg・1日上限500mg) 分2`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'clarith',
+        name: 'クラリス / クラリスロマイシン',
+        generic: 'クラリスロマイシン',
+        aliases: 'くらりす くらりすろまいしん クラリシッド DS 錠',
+        category: '抗菌薬',
+        badge: 'マクロライド系抗菌薬',
+        altGroup: 'antibiotic',
+        divOptions: [2, 3],
+        defaultDiv: 2,
+        indications: [
+          { id: 'normal', label: '通常感染症 (10〜15mg/kg/日)' },
+          { id: 'myco', label: 'マイコプラズマ・百日咳 (15mg/kg/日)' }
+        ],
+        evaluate(ageY, totalM, wt, div, ind = 'normal') {
+          let capped = false;
+          let daily, single;
+          if (ind === 'myco') {
+            daily = Math.min(15 * wt, 400);
+            if (15 * wt > 400) capped = true;
+            single = daily / div;
+          } else {
+            let dMin = Math.min(10 * wt, 400);
+            let dMax = Math.min(15 * wt, 400);
+            if (15 * wt > 400) capped = true;
+            daily = [dMin, dMax];
+            single = [dMin / div, dMax / div];
+          }
+          const tabElig = wt >= 10;
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'クラリスDS10%小児用 (100mg/g)', type: 'powder', conc: 100, singleMg: single, dailyMg: daily, formula: `${ind==='myco'?'15':'10〜15'}mg/kg × ${wt}kg (成人上限400mg/日) ÷ ${div}回`, adultCapped: capped }),
+              buildFormItem({ formName: 'クラリスロマイシン錠50mg小児用', type: 'tab', conc: 50, unit: '錠', singleMg: single, dailyMg: daily, formula: `50mg/錠換算 ÷ ${div}回`, adultCapped: capped, eligible: tabElig, reason: tabElig ? '' : '体重10kg未満はDS10%を推奨' })
+            ]
+          };
+        }
+      },
+      {
+        id: 'zithromac',
+        name: 'ジスロマック / アジスロマイシン',
+        generic: 'アジスロマイシン水和物',
+        aliases: 'じすろまっく あじすろまいしん 細粒 錠 カプセル',
+        category: '抗菌薬',
+        badge: 'マクロライド系抗菌薬',
+        altGroup: 'antibiotic',
+        divOptions: [1],
+        defaultDiv: 1,
+        indications: [
+          { id: 'normal', label: '通常感染症 (10mg/kg 1日1回 3日間)' }
+        ],
+        evaluate(ageY, totalM, wt) {
+          let daily = 10 * wt;
+          let capped = false;
+          if (daily > 500) { daily = 500; capped = true; }
+          const solidElig = wt >= 15;
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'ジスロマック細粒小児用10% (100mg/g)', type: 'powder', conc: 100, singleMg: daily, dailyMg: daily, formula: `10mg/kg × ${wt}kg (上限500mg/日) 1日1回3日間`, adultCapped: capped }),
+              buildFormItem({ formName: 'アジスロマイシン小児用錠100mg', type: 'tab', conc: 100, unit: '錠', singleMg: daily, dailyMg: daily, formula: `100mg/錠換算 (体重15kg以上目安)`, adultCapped: capped, eligible: solidElig, reason: solidElig ? '' : '体重15kg未満は細粒10%を使用' }),
+              buildFormItem({ formName: 'ジスロマックカプセル小児用100mg', type: 'tab', conc: 100, unit: 'カプセル', singleMg: daily, dailyMg: daily, formula: `100mg/カプセル換算 (体重15kg以上目安)`, adultCapped: capped, eligible: solidElig, reason: solidElig ? '' : '体重15kg未満は細粒10%を使用' })
+            ]
+          };
+        }
+      },
+      {
+        id: 'ozex',
+        name: 'オゼックス細粒小児用15%',
+        generic: 'トスフロキサシントシル酸塩水和物',
+        aliases: 'おぜっくす とすふろきさしん 細粒',
+        category: '抗菌薬',
+        badge: 'ニューキノロン系抗菌薬',
+        altGroup: 'antibiotic',
+        divOptions: [2],
+        defaultDiv: 2,
+        indications: [
+          { id: 'normal', label: '肺炎・中耳炎・コレラ等(他剤無効時)' }
+        ],
+        evaluate(ageY, totalM, wt) {
+          let single = 6 * wt;
+          let capped = false;
+          if (single > 180) { single = 180; capped = true; }
+          let daily = single * 2;
+          if (daily > 360) { daily = 360; capped = true; }
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'オゼックス細粒小児用15% (150mg/g)', type: 'powder', conc: 150, singleMg: single, dailyMg: daily, formula: `1回6mg/kg × ${wt}kg (1回上限180mg・1日上限360mg) 分2`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'baccidal',
+        name: '小児用バクシダール錠50mg',
+        generic: 'ノルフロキサシン',
+        aliases: 'ばくしだーる のるふろきさしん 錠',
+        category: '抗菌薬',
+        badge: 'ニューキノロン系抗菌薬',
+        altGroup: 'antibiotic',
+        divOptions: [3],
+        defaultDiv: 3,
+        indications: [
+          { id: 'normal', label: '通常(他剤無効時・7日以内)' },
+          { id: 'typhoid', label: '腸チフス・パラチフス(14日間)' }
+        ],
+        evaluate(ageY, totalM, wt, div, ind = 'normal') {
+          if (wt < 15) {
+            return { eligible: false, reason: '体重15kg未満は錠剤投与困難かつ他剤無効時の限定使用のため、他の小児用細粒・DSをご検討ください。', items: [] };
+          }
+          const range = ind === 'typhoid' ? [15, 18] : [6, 12];
+          let dMin = Math.min(range[0] * wt, 600);
+          let dMax = Math.min(range[1] * wt, 600);
+          const capped = range[1] * wt > 600;
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: '小児用バクシダール錠50mg', type: 'tab', conc: 50, unit: '錠', singleMg: [dMin / 3, dMax / 3], dailyMg: [dMin, dMax], formula: `${range[0]}〜${range[1]}mg/kg × ${wt}kg (成人上限600mg/日) 分3`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+
+      // ==================== 抗ウイルス薬 ====================
+      {
+        id: 'valtrex',
+        name: 'バルトレックス顆粒50%',
+        generic: 'バラシクロビル塩酸塩',
+        aliases: 'ばるとれっくす ばらしろびる 顆粒',
+        category: '抗ウイルス',
+        badge: '抗ヘルペスウイルス薬',
+        altGroup: 'antiviral_herpes',
+        divOptions: [3, 2],
+        defaultDiv: 3,
+        indications: [
+          { id: 'varicella', label: '水痘・帯状疱疹 (25mg/kg×3)' },
+          { id: 'hsv', label: '単純疱疹 (25mg/kg×2)' }
+        ],
+        evaluate(ageY, totalM, wt, div, ind = 'varicella') {
+          if (wt < 10) {
+            return { eligible: false, reason: '体重10kg未満の小児に対する用法・用量設定なし（適応外注意）。', items: [] };
+          }
+          const times = ind === 'hsv' ? 2 : 3;
+          const maxSingle = ind === 'hsv' ? 500 : 1000;
+          const maxDaily = ind === 'hsv' ? 1000 : 3000;
+          let single = 25 * wt;
+          let capped = false;
+          if (single > maxSingle) { single = maxSingle; capped = true; }
+          let daily = single * times;
+          if (daily > maxDaily) { daily = maxDaily; capped = true; }
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'バルトレックス顆粒50% (500mg/g)', type: 'powder', conc: 500, singleMg: single, dailyMg: daily, formula: `1回25mg/kg × ${wt}kg (1回上限${maxSingle}mg) 1日${times}回`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'tamiflu',
+        name: 'タミフルドライシロップ3%',
+        generic: 'オセルタミビルリン酸塩',
+        aliases: 'たみふる おせるたみびる DS インフルエンザ',
+        category: '抗ウイルス',
+        badge: '抗インフルエンザ薬',
+        altGroup: 'antiviral_flu',
+        divOptions: [2, 1],
+        defaultDiv: 2,
+        indications: [
+          { id: 'treat', label: 'インフルエンザ治療 (5日間)' },
+          { id: 'prevent', label: '予防 (10日間・1歳以上)' }
+        ],
+        evaluate(ageY, totalM, wt, div, ind = 'treat') {
+          if (ind === 'prevent' && ageY < 1) {
+            return { eligible: false, reason: '1歳未満の予防投与は適応外です。', items: [] };
+          }
+          const perDose = (ind === 'treat' && ageY < 1) ? 3 : 2;
+          const times = ind === 'prevent' ? 1 : 2;
+          let single = perDose * wt;
+          let capped = false;
+          if (single > 75) { single = 75; capped = true; }
+          const daily = single * times;
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'タミフルドライシロップ3% (30mg/g)', type: 'powder', conc: 30, singleMg: single, dailyMg: daily, formula: `1回${perDose}mg/kg × ${wt}kg (1回上限75mg) 1日${times}回`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'xofluza',
+        name: 'ゾフルーザ顆粒2%分包',
+        generic: 'バロキサビルマルボキシル',
+        aliases: 'ぞふるーざ ばろきさびる 顆粒 インフルエンザ',
+        category: '抗ウイルス',
+        badge: '抗インフルエンザ薬',
+        altGroup: 'antiviral_flu',
+        divOptions: [1],
+        defaultDiv: 1,
+        evaluate(ageY, totalM, wt) {
+          if (wt < 10) {
+            return { eligible: false, reason: '体重10kg未満は適応外です（タミフルDSをご検討ください）。', items: [] };
+          }
+          let mg, packs;
+          if (wt < 20) { mg = 10; packs = 1; }
+          else if (wt < 40) { mg = 20; packs = 2; }
+          else if (wt < 80) { mg = 40; packs = 4; }
+          else { mg = 80; packs = 8; }
+          return {
+            eligible: true,
+            adultCapped: wt >= 80,
+            items: [
+              { formName: 'ゾフルーザ顆粒2%分包 (10mg/包)', eligible: true, singleForm: `${packs}包 (単回)`, dailyForm: `${packs}包 (単回)`, singlePotency: `${mg}mg`, dailyPotency: `${mg}mg`, formula: `体重${wt}kg区分: ${mg}mg (${packs}包) 単回経口投与`, adultCapped: wt >= 80 }
+            ]
+          };
+        }
+      },
+      {
+        id: 'inavir',
+        name: 'イナビル吸入粉末剤20mg',
+        generic: 'ラニナミビルオクタン酸エステル水和物',
+        aliases: 'いなびる らになみびる 吸入 インフルエンザ',
+        category: '抗ウイルス',
+        badge: '抗インフルエンザ薬(吸入)',
+        altGroup: 'antiviral_flu',
+        divOptions: [1],
+        defaultDiv: 1,
+        indications: [
+          { id: 'treat', label: '治療 (単回吸入)' },
+          { id: 'prevent', label: '予防' }
+        ],
+        evaluate(ageY, totalM, wt, div, ind = 'treat') {
+          if (ageY < 5) {
+            return { eligible: false, reason: '5歳未満の幼児は適切な吸入操作が困難なため注意が必要です（タミフルDS等を推奨）。', items: [] };
+          }
+          const isOver10 = ageY >= 10;
+          const dose = isOver10 ? 40 : 20;
+          const cont = isOver10 ? '2容器' : '1容器';
+          const basis = ind === 'prevent'
+            ? (isOver10 ? '10歳以上予防: 40mg単回 または 20mg 1日1回2日間' : '10歳未満予防: 20mg単回吸入')
+            : (isOver10 ? '10歳以上治療: 40mg(2容器) 単回吸入' : '10歳未満治療: 20mg(1容器) 単回吸入');
+          return {
+            eligible: true,
+            adultCapped: isOver10,
+            items: [
+              { formName: 'イナビル吸入粉末剤20mg', eligible: true, singleForm: `${cont} (単回)`, dailyForm: `${cont} (単回)`, singlePotency: `${dose}mg`, dailyPotency: `${dose}mg`, formula: basis, adultCapped: isOver10 }
+            ]
+          };
+        }
+      },
+
+      // ==================== 整腸剤・止瀉薬・制吐剤・下剤 ====================
+      {
+        id: 'biofermin',
+        name: 'ビオフェルミン配合散',
+        generic: 'ビフィズス菌・ラクトミン',
+        aliases: 'びおふぇるみん 整腸剤 散',
+        category: '整腸・消化器',
+        badge: '整腸剤',
+        altGroup: 'probiotic',
+        divOptions: [3, 2],
+        defaultDiv: 3,
+        evaluate(ageY, totalM, wt, div) {
+          let daily = ageY < 1 ? 1.0 : ageY < 5 ? 1.5 : ageY < 10 ? 2.0 : 3.0;
+          const capped = ageY >= 10;
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              { formName: 'ビオフェルミン配合散', eligible: true, singleForm: `${fmtG(daily / div)}g`, dailyForm: `${fmtG(daily)}g`, singlePotency: `${fmtG(daily / div)}g`, dailyPotency: `${fmtG(daily)}g`, formula: `成人3〜6g/日を年齢に応じ適宜減量 ÷ ${div}回`, adultCapped: capped }
+            ]
+          };
+        }
+      },
+      {
+        id: 'biofermin_r',
+        name: 'ビオフェルミンR散',
+        generic: '耐性乳酸菌',
+        aliases: 'びおふぇるみんR 耐性乳酸菌 整腸剤 散',
+        category: '整腸・消化器',
+        badge: '耐性乳酸菌製剤',
+        altGroup: 'probiotic',
+        divOptions: [3, 2],
+        defaultDiv: 3,
+        evaluate(ageY, totalM, wt, div) {
+          let daily = ageY < 1 ? 1.0 : ageY < 5 ? 1.5 : ageY < 10 ? 2.0 : 3.0;
+          const capped = ageY >= 10;
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              { formName: 'ビオフェルミンR散', eligible: true, singleForm: `${fmtG(daily / div)}g`, dailyForm: `${fmtG(daily)}g`, singlePotency: `${fmtG(daily / div)}g`, dailyPotency: `${fmtG(daily)}g`, formula: `成人3g/日を年齢に応じ適宜減量 ÷ ${div}回`, adultCapped: capped }
+            ]
+          };
+        }
+      },
+      {
+        id: 'miyabm',
+        name: 'ミヤBM細粒',
+        generic: '宮入菌末',
+        aliases: 'みやBM 宮入菌 整腸剤 細粒',
+        category: '整腸・消化器',
+        badge: '整腸剤(酪酸菌)',
+        altGroup: 'probiotic',
+        divOptions: [3, 2],
+        defaultDiv: 3,
+        evaluate(ageY, totalM, wt, div) {
+          let daily = ageY < 1 ? 1.0 : ageY < 5 ? 1.5 : ageY < 10 ? 2.0 : 3.0;
+          const capped = ageY >= 10;
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              { formName: 'ミヤBM細粒', eligible: true, singleForm: `${fmtG(daily / div)}g`, dailyForm: `${fmtG(daily)}g`, singlePotency: `${fmtG(daily / div)}g`, dailyPotency: `${fmtG(daily)}g`, formula: `成人3g/日を年齢に応じ適宜減量 ÷ ${div}回`, adultCapped: capped }
+            ]
+          };
+        }
+      },
+      {
+        id: 'tannalbin',
+        name: 'タンニン酸アルブミン',
+        generic: 'タンニン酸アルブミン',
+        aliases: 'たんにんさんあるぶみん タンナルビン 止瀉薬',
+        category: '整腸・消化器',
+        badge: '止瀉薬',
+        altGroup: 'antidiarrheal',
+        divOptions: [3, 4],
+        defaultDiv: 3,
+        warningBadge: '牛乳アレルギー禁忌',
+        evaluate(ageY, totalM, wt, div) {
+          let dMin = Math.min(0.05 * wt, 3.0);
+          let dMax = Math.min(0.1 * wt, 4.0);
+          const capped = 0.1 * wt > 4.0;
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              { formName: 'タンニン酸アルブミン原末', eligible: true, singleForm: formatVal([dMin / div, dMax / div], fmtG, 'g'), dailyForm: formatVal([dMin, dMax], fmtG, 'g'), singlePotency: formatVal([dMin / div, dMax / div], fmtG, 'g'), dailyPotency: formatVal([dMin, dMax], fmtG, 'g'), formula: `目安0.05〜0.1g/kg × ${wt}kg (成人上限3〜4g/日) ÷ ${div}回`, adultCapped: capped }
+            ]
+          };
+        }
+      },
+      {
+        id: 'nauzelin',
+        name: 'ナウゼリンドライシロップ1%',
+        generic: 'ドンペリドン',
+        aliases: 'なうぜりん どんぺりどん DS 吐き気止め',
+        category: '整腸・消化器',
+        badge: '制吐剤・消化管運動改善薬',
+        altGroup: 'antiemetic',
+        divOptions: [3, 2],
+        defaultDiv: 3,
+        evaluate(ageY, totalM, wt, div) {
+          const isUnder6 = ageY < 6;
+          let dMin = Math.min(1 * wt, 30);
+          let dMax = Math.min((isUnder6 ? 2 : 1) * wt, 30);
+          const capped = (isUnder6 ? 2 : 1) * wt > 30;
+          const daily = isUnder6 ? [dMin, dMax] : dMin;
+          const single = isUnder6 ? [Math.min(dMin / div, wt), Math.min(dMax / div, wt)] : Math.min(dMin / div, wt);
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              buildFormItem({ formName: 'ナウゼリンドライシロップ1% (10mg/g)', type: 'powder', conc: 10, singleMg: single, dailyMg: daily, formula: `${isUnder6?'6歳未満: 1〜2mg/kg/日(1回上限1mg/kg)':'6歳以上: 1mg/kg/日'} (成人上限30mg/日) 食前 分${div}`, adultCapped: capped })
+            ]
+          };
+        }
+      },
+      {
+        id: 'laxoberon',
+        name: 'ラキソベロン内用液0.75%',
+        generic: 'ピコスルファートナトリウム水和物',
+        aliases: 'らきそべろん ぴこするふぁーと 下剤 液',
+        category: '整腸・消化器',
+        badge: '緩下剤',
+        altGroup: 'laxative',
+        divOptions: [1],
+        defaultDiv: 1,
+        evaluate(ageY, totalM) {
+          let drops, ml, basis, capped = false;
+          if (totalM <= 6) { drops = '2滴'; ml = '0.13mL'; basis = '6ヶ月以下: 2滴 1日1回'; }
+          else if (totalM <= 12) { drops = '3滴'; ml = '0.2mL'; basis = '7〜12ヶ月: 3滴 1日1回'; }
+          else if (ageY <= 3) { drops = '6滴'; ml = '0.4mL'; basis = '1〜3歳: 6滴 1日1回'; }
+          else if (ageY <= 6) { drops = '7滴'; ml = '0.47mL'; basis = '4〜6歳: 7滴 1日1回'; }
+          else if (ageY < 15) { drops = '10滴'; ml = '0.67mL'; basis = '7〜15歳未満: 10滴 1日1回'; }
+          else { drops = '10〜15滴'; ml = '0.7〜1.0mL'; basis = '15歳以上(成人): 10〜15滴 1日1回'; capped = true; }
+          return {
+            eligible: true,
+            adultCapped: capped,
+            items: [
+              { formName: 'ラキソベロン内用液0.75% (7.5mg/mL)', eligible: true, singleForm: `${drops} (${ml})`, dailyForm: `${drops} (${ml})`, singlePotency: drops, dailyPotency: drops, formula: basis, adultCapped: capped }
+            ]
+          };
+        }
+      }
+    ];
+
+    // =========================================================================
+    // 4. RENDERING & INTERACTION LOGIC
+    // =========================================================================
+
+    function getTotalMonths() {
+      return (parseInt(state.years, 10) || 0) * 12 + (parseInt(state.months, 10) || 0);
+    }
+
+    function getAlternatives(drug, ageY, totalM, wt) {
+      return DRUGS.filter(other => {
+        if (other.id === drug.id) return false;
+        if (other.altGroup !== drug.altGroup) return false;
+        const div = state.divisions[other.id] || other.defaultDiv || 3;
+        const ind = state.indications[other.id] || (other.indications ? other.indications[0].id : undefined);
+        const res = other.evaluate(ageY, totalM, wt, div, ind);
+        return res.eligible;
+      });
+    }
+
+    function renderCategoryTabs() {
+      const container = document.getElementById('category-tabs');
+      container.innerHTML = CATEGORIES.map(cat => {
+        const active = state.category === cat;
+        return `
+          <button type="button" onclick="selectCategory('${cat}')"
+            class="shrink-0 px-3 py-1.5 rounded-full text-xs font-bold transition border ${
+              active
+                ? 'bg-tealmed-700 text-white border-tealmed-700 shadow-sm'
+                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+            }">
+            ${cat}
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderDrugs() {
+      const ageY = parseInt(state.years, 10) || 0;
+      const ageM = parseInt(state.months, 10) || 0;
+      const totalM = getTotalMonths();
+      const wt = Math.max(0.5, parseFloat(state.weight) || 1.0);
+
+      // Update header badges
+      document.getElementById('patient-summary-badge').textContent = `${ageY}歳${ageM}ヶ月 / ${wt.toFixed(1)}kg`;
+      document.getElementById('age-months-label').textContent = `${totalM}ヶ月`;
+
+      const q = normalizeText(state.search);
+      const filtered = DRUGS.filter(drug => {
+        if (state.category !== 'すべて' && drug.category !== state.category) return false;
+        if (!q) return true;
+        const haystack = normalizeText(`${drug.name} ${drug.generic} ${drug.aliases} ${drug.badge}`);
+        return haystack.includes(q);
+      });
+
+      document.getElementById('result-count').textContent = `${filtered.length}薬剤グループ表示中`;
+
+      const listEl = document.getElementById('drug-list');
+      const emptyEl = document.getElementById('empty-state');
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+      emptyEl.classList.add('hidden');
+
+      listEl.innerHTML = filtered.map(drug => {
+        const div = state.divisions[drug.id] || drug.defaultDiv || 3;
+        const ind = state.indications[drug.id] || (drug.indications ? drug.indications[0].id : undefined);
+        const res = drug.evaluate(ageY, totalM, wt, div, ind);
+        const alts = (!res.eligible || drug.warningBadge) ? getAlternatives(drug, ageY, totalM, wt) : [];
+
+        // Division selector buttons
+        const divButtonsHtml = (drug.divOptions && drug.divOptions.length > 1)
+          ? `<div class="flex items-center gap-1 bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+              ${drug.divOptions.map(d => `
+                <button type="button" onclick="setDivision('${drug.id}', ${d})"
+                  class="px-2.5 py-1 rounded-md text-xs font-bold transition ${
+                    div === d ? 'bg-tealmed-700 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-200'
+                  }">分${d}</button>
+              `).join('')}
+            </div>`
+          : `<span class="px-2 py-1 rounded-md text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">分${div}</span>`;
+
+        // Indication selector buttons
+        const indHtml = drug.indications
+          ? `<div class="mt-2 flex flex-wrap gap-1.5">
+              ${drug.indications.map(i => `
+                <button type="button" onclick="setIndication('${drug.id}', '${i.id}')"
+                  class="px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                    ind === i.id
+                      ? 'bg-navymed-800 text-white border-navymed-800'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }">${i.label}</button>
+              `).join('')}
+            </div>`
+          : '';
+
+        // Permanent warning badge (e.g. 牛乳アレルギー禁忌, ポンタール)
+        const warnHtml = drug.warningBadge
+          ? `<div class="mt-2 px-2.5 py-1.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-center gap-1.5">
+              <span>⚠️</span><span>${drug.warningBadge}</span>
+            </div>`
+          : '';
+
+        // Formulations list or Ineligible box
+        let bodyHtml = '';
+        if (!res.eligible) {
+          bodyHtml = `
+            <div class="mt-2.5 p-3 rounded-xl bg-red-50 border border-red-200">
+              <div class="flex items-center gap-1.5 text-red-700 font-extrabold text-xs mb-1">
+                <span class="px-1.5 py-0.5 bg-red-600 text-white rounded text-[10px]">適応外・禁忌</span>
+                <span>現在の年齢・体重では使用不可</span>
+              </div>
+              <p class="text-xs text-red-800 leading-relaxed">${res.reason}</p>
+            </div>
+          `;
+        } else {
+          bodyHtml = `
+            <div class="mt-2.5 space-y-2.5">
+              ${res.items.map(item => {
+                if (!item.eligible) {
+                  return `
+                    <div class="p-2.5 rounded-xl bg-amber-50/70 border border-amber-200">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-slate-700">${item.formName}</span>
+                        <span class="shrink-0 px-1.5 py-0.5 bg-amber-500 text-white rounded text-[10px] font-bold">剤型適応外</span>
+                      </div>
+                      <p class="text-[11px] text-amber-800 mt-1">${item.reason}</p>
+                    </div>
+                  `;
+                }
+                return `
+                  <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                      <span class="text-xs font-extrabold text-navymed-900">${item.formName}</span>
+                      ${item.adultCapped ? '<span class="shrink-0 px-1.5 py-0.5 bg-indigo-600 text-white rounded text-[10px] font-bold">成人上限適用</span>' : ''}
+                    </div>
+                    <div class="grid grid-cols-2 gap-2">
+                      <!-- 1回量 -->
+                      <div class="bg-white rounded-lg p-2 border border-tealmed-200 shadow-sm">
+                        <div class="text-[10px] font-bold text-tealmed-700 mb-0.5">1回量</div>
+                        <div class="text-base sm:text-lg font-extrabold text-navymed-900 num-display leading-tight">${item.singleForm}</div>
+                        <div class="text-[11px] font-semibold text-slate-500 num-display mt-0.5">力価: ${item.singlePotency}</div>
+                      </div>
+                      <!-- 1日量 -->
+                      <div class="bg-white rounded-lg p-2 border border-slate-200 shadow-sm">
+                        <div class="text-[10px] font-bold text-slate-500 mb-0.5">1日量 (分${div})</div>
+                        <div class="text-base sm:text-lg font-extrabold text-navymed-900 num-display leading-tight">${item.dailyForm}</div>
+                        <div class="text-[11px] font-semibold text-slate-500 num-display mt-0.5">力価: ${item.dailyPotency}</div>
+                      </div>
+                    </div>
+                    <div class="mt-1.5 text-[10px] text-slate-500 font-mono leading-snug">
+                      根拠: ${item.formula}
+                    </div>
+                    ${item.note ? `<div class="mt-1.5 px-2 py-1 rounded-md bg-amber-50 border border-amber-200 text-[10px] font-bold text-amber-800">※ ${item.note}</div>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `;
+        }
+
+        // Alternative drugs suggestion bar
+        const altHtml = (alts.length > 0)
+          ? `<div class="mt-2.5 pt-2 border-t border-slate-100">
+              <div class="text-[11px] font-bold text-tealmed-800 mb-1.5">💡 この年齢・体重で適応のある同効他剤：</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${alts.map(a => `
+                  <button type="button" onclick="jumpToDrug('${a.id}')"
+                    class="px-2.5 py-1.5 rounded-lg bg-tealmed-50 hover:bg-tealmed-100 active:bg-tealmed-200 text-tealmed-800 border border-tealmed-200 text-xs font-bold transition flex items-center gap-1">
+                    <span>${a.name}</span><span class="text-[10px]">→</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>`
+          : '';
+
+        const noteHtml = drug.note
+          ? `<p class="mt-2 text-[11px] text-slate-500 leading-snug">※ ${drug.note}</p>`
+          : '';
+
+        return `
+          <article id="card-${drug.id}" class="bg-white rounded-2xl border ${res.eligible ? 'border-slate-200' : 'border-red-300'} p-3.5 shadow-sm transition-all">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                  <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-tealmed-50 text-tealmed-800 border border-tealmed-200">${drug.badge}</span>
+                </div>
+                <h2 class="text-sm sm:text-base font-extrabold text-navymed-900 leading-snug">${drug.name}</h2>
+                <p class="text-[11px] font-medium text-slate-500">${drug.generic}</p>
+              </div>
+              <div class="shrink-0">
+                ${divButtonsHtml}
+              </div>
+            </div>
+            ${indHtml}
+            ${warnHtml}
+            ${bodyHtml}
+            ${noteHtml}
+            ${altHtml}
+          </article>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 5. EVENT HANDLERS
+    // =========================================================================
+
+    function selectCategory(cat) {
+      state.category = cat;
+      renderCategoryTabs();
+      renderDrugs();
+    }
+
+    function setDivision(drugId, div) {
+      state.divisions[drugId] = div;
+      renderDrugs();
+    }
+
+    function setIndication(drugId, indId) {
+      state.indications[drugId] = indId;
+      renderDrugs();
+    }
+
+    function adjustWeight(delta) {
+      const next = Math.max(1.0, Math.min(120.0, +(parseFloat(state.weight || 0) + delta).toFixed(1)));
+      state.weight = next;
+      document.getElementById('input-weight').value = next.toFixed(1);
+      renderDrugs();
+    }
+
+    function resetFilters() {
+      state.search = '';
+      state.category = 'すべて';
+      document.getElementById('search-input').value = '';
+      document.getElementById('clear-search').classList.add('hidden');
+      renderCategoryTabs();
+      renderDrugs();
+    }
+
+    function jumpToDrug(drugId) {
+      // Clear filters if target card is not currently visible
+      if (!document.getElementById(`card-${drugId}`)) {
+        state.search = '';
+        state.category = 'すべて';
+        document.getElementById('search-input').value = '';
+        document.getElementById('clear-search').classList.add('hidden');
+        renderCategoryTabs();
+        renderDrugs();
+      }
+      setTimeout(() => {
+        const el = document.getElementById(`card-${drugId}`);
+        if (el) {
+          const headerH = document.querySelector('header').offsetHeight + 16;
+          const y = el.getBoundingClientRect().top + window.scrollY - headerH;
+          window.scrollTo({ top: y, behavior: 'smooth' });
+          el.classList.remove('jump-highlight');
+          void el.offsetWidth;
+          el.classList.add('jump-highlight');
+        }
+      }, 60);
+    }
+
+    // Bind input listeners
+    document.getElementById('input-years').addEventListener('input', e => {
+      state.years = Math.max(0, Math.min(18, parseInt(e.target.value, 10) || 0));
+      renderDrugs();
+    });
+
+    document.getElementById('input-months').addEventListener('input', e => {
+      state.months = Math.max(0, Math.min(11, parseInt(e.target.value, 10) || 0));
+      renderDrugs();
+    });
+
+    document.getElementById('input-weight').addEventListener('input', e => {
+      const val = parseFloat(e.target.value);
+      if (!isNaN(val) && val > 0) {
+        state.weight = val;
+        renderDrugs();
+      }
+    });
+
+    document.getElementById('btn-std-weight').addEventListener('click', () => {
+      const est = estimateWeight(state.years, state.months);
+      state.weight = est;
+      document.getElementById('input-weight').value = est.toFixed(1);
+      renderDrugs();
+    });
+
+    const searchInput = document.getElementById('search-input');
+    const clearBtn = document.getElementById('clear-search');
+    searchInput.addEventListener('input', e => {
+      state.search = e.target.value;
+      clearBtn.classList.toggle('hidden', !state.search);
+      renderDrugs();
+    });
+    clearBtn.addEventListener('click', () => {
+      state.search = '';
+      searchInput.value = '';
+      clearBtn.classList.add('hidden');
+      renderDrugs();
+    });
+
+    // Initial render
+    window.addEventListener('DOMContentLoaded', () => {
+      renderCategoryTabs();
+      renderDrugs();
+    });
+  </script>
+</body>
+</html>
